@@ -99,12 +99,14 @@ const server = http.createServer((req, res) => {
     fs.readFile(path.join(__dirname, 'index.html'), (e, d) => { if (e) { res.writeHead(404); res.end('Falta index.html'); } else { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache, must-revalidate' }); res.end(d); } });
     return;
   }
+  if (req.url === '/manifest.webmanifest') { res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify({ name: 'Gusanix', short_name: 'Gusanix', start_url: '/', scope: '/', display: 'fullscreen', display_override: ['fullscreen', 'standalone'], orientation: 'any', background_color: '#0b0720', theme_color: '#0b0720', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }] })); return; }
+  if (req.url === '/icon.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }); res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0b0720"/><g fill="none" stroke-linecap="round"><path d="M110 380 C150 250 250 430 300 300 S400 170 400 170" stroke="#ff4d8d" stroke-width="64"/><path d="M110 380 C150 250 250 430 300 300 S400 170 400 170" stroke="#ffd23f" stroke-width="28"/></g><circle cx="400" cy="170" r="52" fill="#80ed99"/><circle cx="386" cy="158" r="14" fill="#fff"/><circle cx="416" cy="158" r="14" fill="#fff"/><circle cx="389" cy="160" r="7" fill="#1d1233"/><circle cx="419" cy="160" r="7" fill="#1d1233"/></svg>'); return; }
   res.writeHead(404); res.end('No encontrado');
 });
 
 // ---------- Mundo compartido por sala: bots IA (30), comida y poderes ----------
 const WS = 7200, C = 3600, R = 3500, NBOT = process.env.NBOT !== undefined && process.env.NBOT !== '' ? Math.max(0, +process.env.NBOT || 0) : 30, NPOW = 24;
-const rad = w => 8 + Math.sqrt(w.m) * .55, nseg = w => Math.min(260, Math.floor(10 + w.m * .25));
+const rad = w => 8 + Math.sqrt(w.m) * .55, nseg = w => Math.min(520, Math.floor(10 + w.m * .25));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rp = m => { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * (R - m); return [C + Math.cos(a) * d, C + Math.sin(a) * d]; };
 const EMOV = [2, 1, 2, 4, 4, 3, 1, 2], cells = [], cellById = {};
@@ -191,7 +193,7 @@ function loses(a, b) {
 function hitB(b, W) {
   const h = b.segs[0], rr = rad(b); if (Math.hypot(h.x - C, h.y - C) > R - rr) return { by: null };
   for (const o of W) {
-    if (o === b) continue; const or = rad(o), lim = rr * .7 + or * .8, oh = o.segs[0], reach = lim + o.segs.length * or * .5 + 10;
+    if (o === b) continue; const or = rad(o), lim = rr * .7 + or * (o.human ? 1.0 : .8), oh = o.segs[0], reach = lim + o.segs.length * or * .5 + 10;
     if (Math.abs(h.x - oh.x) > reach || Math.abs(h.y - oh.y) > reach) continue;
     if (Math.hypot(h.x - oh.x, h.y - oh.y) < lim) { if (o.human) continue; if (loses(b, o)) return { by: o.id }; continue; }
     for (let i = 0; i < o.segs.length; i += 2) { const s = o.segs[i], dx = h.x - s.x, dy = h.y - s.y; if (dx * dx + dy * dy < lim * lim) return { by: o.id }; }
@@ -213,7 +215,7 @@ function simulate(r, now) {
   for (const [id, e] of r.peers) {   // cuerpos de jugadores reconstruidos desde la cabeza
     const g = e.g; if (!g || !g.al) { e.bd = null; continue; }
     const x = +g.x || 0, y = +g.y || 0; if (!e.bd) e.bd = { id, m: 10, segs: [{ x, y }] };
-    const bd = e.bd; bd.human = 1; bd.ang = +g.a || 0; bd.m = Math.min(5000, Math.max(10, +g.m || 10)); const h = bd.segs[0];
+    const bd = e.bd; bd.human = 1; bd.ang = +g.a || 0; bd.m = Math.min(200000, Math.max(10, +g.m || 10)); const h = bd.segs[0];
     const ex = (g.b ? 4.6 : 2.7) * 8, tx = x + Math.cos(bd.ang) * ex, ty = y + Math.sin(bd.ang) * ex;
     if ((h.x - tx) ** 2 + (h.y - ty) ** 2 > 250000) { h.x = tx; h.y = ty; } else { h.x += (tx - h.x) * .7; h.y += (ty - h.y) * .7; }
     chain(bd); W.push(bd);
@@ -427,7 +429,7 @@ wss.on('connection', (ws, req) => {
         }
         const ve = r.peers.get(id); if (!ve || !ve.g || !ve.g.al || ve.dead || !ve.bd || id === ws.id) break;
         if (!nearB(ve.bd)) break; e.mordAt = now;
-        if (n >= 3) send(ve.ws, { t: 'cut', i: Math.max(2, Math.min(260, +m.i || 6)), by: ws.id }); else send(ve.ws, { t: 'chomp', n, i: Math.max(2, Math.min(260, +m.i || 2)), by: ws.id });
+        if (n >= 3) send(ve.ws, { t: 'cut', i: Math.max(2, Math.min(520, +m.i || 6)), by: ws.id }); else send(ve.ws, { t: 'chomp', n, i: Math.max(2, Math.min(260, +m.i || 2)), by: ws.id });
         break;
       }
       case 'hit': {
@@ -448,7 +450,7 @@ wss.on('connection', (ws, req) => {
         const ve = r.peers.get(String(m.v || '')); if (!ve || !ve.g || !ve.g.al || !ve.bd) return;
         const lim = rad(ve.bd) * .8 + rad(e.bd) * .7 + 90, h = e.bd.segs[0]; let ok = false;
         for (let i = 0; i < ve.bd.segs.length && !ok; i += 2) { const q = ve.bd.segs[i], dx = h.x - q.x, dy = h.y - q.y; if (dx * dx + dy * dy < lim * lim) ok = true; }
-        if (!ok) return; e.brkAt = now; send(ve.ws, { t: 'cut', i: Math.max(2, Math.min(260, +m.i || 6)), by: ws.id });
+        if (!ok) return; e.brkAt = now; send(ve.ws, { t: 'cut', i: Math.max(2, Math.min(520, +m.i || 6)), by: ws.id });
         break;
       }
       case 'sync': if (ws.room) snapshot(ws.room, ws, Date.now()); break;
